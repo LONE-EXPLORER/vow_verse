@@ -1,0 +1,28 @@
+{
+  "name": "@vowverse/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/__tests__/*.test.ts",
+    "verify:staging": "tsx src/scripts/staging-verify.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
+    "@vowverse/contracts": "*",
+    "@vowverse/db": "*",
+    "@vowverse/template-engine": "*",
+    "@vowverse/workers": "*",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.1.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3"
+  }
+}

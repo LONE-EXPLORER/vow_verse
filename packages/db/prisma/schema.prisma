@@ -1,0 +1,353 @@
+// Phase 1 core tables. Row-level security policies live in ../sql/rls.sql.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SnapshotKind {
+  preview
+  published
+}
+
+enum TenantRole {
+  owner
+  cohost
+  viewer
+}
+
+enum GalleryStatus {
+  draft
+  published
+  archived
+}
+
+enum PhotoStatus {
+  pending
+  uploaded
+  processing
+  ready
+  failed
+}
+
+enum PhotoVariantKind {
+  thumb
+  web
+  watermarked
+}
+
+enum ImportJobStatus {
+  queued
+  running
+  completed
+  partial_failed
+  needs_reauth
+  failed
+}
+
+enum ImportItemStatus {
+  queued
+  copying
+  done
+  failed
+  needs_reauth
+}
+
+model Tenant {
+  id           String         @id @default(uuid()) @db.Uuid
+  slug         String         @unique
+  name         String
+  timezone     String         @default("Asia/Kolkata")
+  locale       String         @default("en")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  members      TenantMember[]
+  sites        Site[]
+  siteVersions SiteVersion[]
+  sessions     AuthSession[]
+  rsvps           Rsvp[]
+  galleries       Gallery[]
+  photos          Photo[]
+  photoVariants   PhotoVariant[]
+  photoSelections PhotoSelection[]
+  importJobs      ImportJob[]
+  importItems     ImportItem[]
+
+  @@map("tenants")
+}
+
+model User {
+  id          String         @id @default(uuid()) @db.Uuid
+  email       String         @unique
+  name        String?
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  memberships TenantMember[]
+  sessions    AuthSession[]
+  sites       Site[]
+  galleries   Gallery[]
+  importJobs  ImportJob[]
+
+  @@map("users")
+}
+
+model TenantMember {
+  tenantId  String     @map("tenant_id") @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  role      TenantRole @default(owner)
+  createdAt DateTime   @default(now()) @map("created_at")
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, userId])
+  @@index([userId])
+  @@map("tenant_members")
+}
+
+model AuthOtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("auth_otp_challenges")
+}
+
+model AuthSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tenantId])
+  @@map("auth_sessions")
+}
+
+model Site {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  ownerId     String        @map("owner_id") @db.Uuid
+  slug        String        @unique
+  draft       Json // current editable SiteDocument
+  publishedId String?       @unique @map("published_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner       User          @relation(fields: [ownerId], references: [id])
+  versions    SiteVersion[]
+  published   SiteVersion?  @relation("PublishedVersion", fields: [publishedId], references: [id])
+  rsvps       Rsvp[]
+  galleries   Gallery[]
+
+  @@index([tenantId])
+  @@index([ownerId])
+  @@map("sites")
+}
+
+/// Immutable snapshot. Previews are frozen copies shared via signed token.
+model SiteVersion {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  siteId      String       @map("site_id") @db.Uuid
+  kind        SnapshotKind
+  document    Json
+  createdBy   String       @map("created_by") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at")
+  expiresAt   DateTime?    @map("expires_at")
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site        Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  publishedOf Site?        @relation("PublishedVersion")
+
+  @@index([tenantId])
+  @@index([siteId, kind, createdAt])
+  @@map("site_versions")
+}
+
+/// Guest RSVP submitted from the public site page.
+model Rsvp {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  siteId        String   @map("site_id") @db.Uuid
+  name          String
+  email         String?
+  phone         String?
+  attending     Boolean
+  guestCount    Int      @default(1) @map("guest_count")
+  message       String?
+  editTokenHash String?  @unique @map("edit_token_hash")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site          Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, email], map: "rsvps_site_id_email_key")
+  @@index([siteId, createdAt])
+  @@index([tenantId])
+  @@map("rsvps")
+}
+
+/// Photographer wedding gallery with unguessable slug, optional password & expiry.
+model Gallery {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  siteId        String           @map("site_id") @db.Uuid
+  ownerId       String           @map("owner_id") @db.Uuid
+  title         String
+  slug          String           @unique
+  passwordHash  String?          @map("password_hash")
+  status        GalleryStatus    @default(published)
+  watermarkText String?          @map("watermark_text")
+  expiresAt     DateTime?        @map("expires_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  site          Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  owner         User             @relation(fields: [ownerId], references: [id])
+  photos        Photo[]
+  selections    PhotoSelection[]
+  importJobs    ImportJob[]
+  importItems   ImportItem[]
+
+  @@index([tenantId])
+  @@index([siteId, createdAt])
+  @@map("galleries")
+}
+
+/// Individual uploaded photo within a gallery.
+model Photo {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  galleryId     String           @map("gallery_id") @db.Uuid
+  filename      String
+  originalKey   String           @map("original_key")
+  status        PhotoStatus      @default(pending)
+  failureReason String?          @map("failure_reason")
+  width         Int?
+  height        Int?
+  size          Int
+  mime          String
+  checksum      String?
+  takenAt       DateTime?        @map("taken_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gallery       Gallery          @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  variants      PhotoVariant[]
+  selections    PhotoSelection[]
+  importItems   ImportItem[]
+
+  @@index([tenantId])
+  @@index([galleryId, status, createdAt])
+  @@map("photos")
+}
+
+/// Processed WebP derivative for a photo (thumb, web, watermarked).
+model PhotoVariant {
+  id        String           @id @default(uuid()) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  photoId   String           @map("photo_id") @db.Uuid
+  kind      PhotoVariantKind
+  key       String
+  width     Int
+  height    Int
+  size      Int
+  mime      String
+  createdAt DateTime         @default(now()) @map("created_at")
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  photo     Photo            @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@unique([photoId, kind])
+  @@index([tenantId])
+  @@map("photo_variants")
+}
+
+/// Client proofing favorite / selection with optional note.
+model PhotoSelection {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  galleryId      String    @map("gallery_id") @db.Uuid
+  photoId        String    @map("photo_id") @db.Uuid
+  clientIdentity String    @map("client_identity")
+  clientName     String?   @map("client_name")
+  note           String?
+  submittedAt    DateTime? @map("submitted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gallery        Gallery   @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  photo          Photo     @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@unique([galleryId, photoId, clientIdentity], map: "photo_selections_unique_client_photo")
+  @@index([tenantId])
+  @@index([galleryId, createdAt])
+  @@map("photo_selections")
+}
+
+/// Background Google Drive import job scoped to a tenant gallery.
+/// Never stores Drive OAuth tokens (tokens live only encrypted in Redis with <=60m TTL).
+model ImportJob {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  galleryId        String          @map("gallery_id") @db.Uuid
+  photographerId   String          @map("photographer_id") @db.Uuid
+  status           ImportJobStatus @default(queued)
+  totalCount       Int             @default(0) @map("total_count")
+  queuedCount      Int             @default(0) @map("queued_count")
+  copyingCount     Int             @default(0) @map("copying_count")
+  doneCount        Int             @default(0) @map("done_count")
+  failedCount      Int             @default(0) @map("failed_count")
+  needsReauthCount Int             @default(0) @map("needs_reauth_count")
+  startedAt        DateTime?       @map("started_at")
+  completedAt      DateTime?       @map("completed_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gallery          Gallery         @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  photographer     User            @relation(fields: [photographerId], references: [id], onDelete: Restrict)
+  items            ImportItem[]
+
+  @@index([tenantId])
+  @@index([galleryId, createdAt])
+  @@map("import_jobs")
+}
+
+/// Individual Google Drive file tracked within an import job.
+/// Deduplicated per gallery via unique (gallery_id, drive_file_id).
+model ImportItem {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  jobId       String           @map("job_id") @db.Uuid
+  galleryId   String           @map("gallery_id") @db.Uuid
+  driveFileId String           @map("drive_file_id")
+  name        String
+  mime        String
+  size        Int
+  status      ImportItemStatus @default(queued)
+  attempts    Int              @default(0)
+  error       String?
+  gcsObject   String?          @map("gcs_object")
+  photoId     String?          @map("photo_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job         ImportJob        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  gallery     Gallery          @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  photo       Photo?           @relation(fields: [photoId], references: [id], onDelete: SetNull)
+
+  @@unique([galleryId, driveFileId], map: "import_items_gallery_id_drive_file_id_key")
+  @@index([tenantId])
+  @@index([jobId, status, createdAt])
+  @@map("import_items")
+}

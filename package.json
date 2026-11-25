@@ -1,0 +1,38 @@
+{
+  "name": "vowverse",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "npm run db:generate --workspace=packages/db",
+    "dev": "npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "build": "npm run build --workspace=apps/web",
+    "typecheck": "npm run db:generate --workspace=packages/db && npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "db:up": "docker compose up -d db redis",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run db:migrate:deploy --workspace=packages/db && npm run db:rls --workspace=packages/db",
+    "db:seed": "npm run db:seed --workspace=packages/db",
+    "verify:staging": "npm run verify:staging --workspace=apps/api"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.3"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
+    "fastify": "^5.12.8",
+    "sharp": "^0.35.5"
+  },
+  "prisma": {
+    "schema": "packages/db/prisma/schema.prisma"
+  }
+}

@@ -1,11 +1,22 @@
-<div align="center">
+# Vowverse
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Immersive wedding invitations. Phase 0 scaffold — see `docs/PHASE0_KICKOFF.md`.
 
-  <h1>Built with AI Studio</h2>
+```bash
+corepack enable
+pnpm install
+pnpm --filter @vowverse/web dev   # http://localhost:3000/demo
+```
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Configuration
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+Copy `.env.example` to `.env` and fill in the placeholders.
 
-</div>
+### Auth email (OTP)
+
+Sign-in codes are sent by the API's mailer, selected with `MAIL_PROVIDER`:
+
+- `console` (default outside production): codes are printed to the API log. Not allowed when `NODE_ENV=production`.
+- `resend`: sends through Resend. Requires `RESEND_API_KEY` and `MAIL_FROM`.
+
+In production the API also requires `SESSION_SECRET` (32+ characters). Set `CORS_ORIGINS` to the web origin(s) and `TRUST_PROXY=true` when running behind a reverse proxy.

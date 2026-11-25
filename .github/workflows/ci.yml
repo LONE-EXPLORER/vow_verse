@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vowverse
+          POSTGRES_PASSWORD: vowverse
+          POSTGRES_DB: vowverse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vowverse -d vowverse_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://vowverse:vowverse@localhost:5432/vowverse_test
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: apps/web/.next
+          include-hidden-files: true
+
+  lighthouse:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Lighthouse
+        run: |
+          npm run start --workspace=apps/web &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID" EXIT
+          npx --yes wait-on http://localhost:3000/demo
+          npx --yes @lhci/cli@0.14.x collect --url=http://localhost:3000/demo --settings.chromeFlags="--no-sandbox"
+          npx --yes @lhci/cli@0.14.x assert --budgetsFile=apps/web/lighthouse/budget.json

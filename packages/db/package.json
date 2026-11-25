@@ -1,0 +1,26 @@
+{
+  "name": "@vowverse/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "db:validate": "prisma validate",
+    "db:format": "prisma format",
+    "db:generate": "prisma generate",
+    "db:migrate:diff": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:rls": "prisma db execute --file sql/rls.sql --schema prisma/schema.prisma",
+    "db:seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6",
+    "@vowverse/contracts": "*"
+  },
+  "devDependencies": {
+    "prisma": "^6",
+    "typescript": "^5.6.3"
+  }
+}
