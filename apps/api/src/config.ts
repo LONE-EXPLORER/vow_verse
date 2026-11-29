@@ -45,8 +45,10 @@ export interface ApiConfig {
 }
 
 export interface MailConfig {
-  provider: "console" | "resend";
+  provider: "console" | "resend" | "smtp";
   resendApiKey?: string;
+  smtpHost?: string;
+  smtpPort?: number;
   from?: string;
 }
 
@@ -77,18 +79,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   }
 
   const providerRaw = (env.MAIL_PROVIDER ?? (isProduction ? "" : "console")).trim().toLowerCase();
-  if (providerRaw !== "console" && providerRaw !== "resend") {
-    throw new Error("MAIL_PROVIDER must be 'console' or 'resend' (required in production)");
+  if (providerRaw !== "console" && providerRaw !== "resend" && providerRaw !== "smtp") {
+    throw new Error("MAIL_PROVIDER must be 'console', 'smtp' or 'resend' (required in production)");
   }
-  if (isProduction && providerRaw === "console") {
-    throw new Error("MAIL_PROVIDER=console is not allowed in production");
+  if (isProduction && (providerRaw === "console" || providerRaw === "smtp")) {
+    throw new Error("MAIL_PROVIDER=console/smtp is not allowed in production (use resend)");
   }
   const resendApiKey = env.RESEND_API_KEY?.trim() || undefined;
-  const mailFrom = env.MAIL_FROM?.trim() || undefined;
+  const mailFrom = env.MAIL_FROM?.trim() || (providerRaw === "smtp" ? "noreply@vowverse.local" : undefined);
+  const smtpHost = env.SMTP_HOST?.trim() || "localhost";
+  const smtpPort = Number(env.SMTP_PORT ?? 1025);
+  if (providerRaw === "smtp" && (!Number.isInteger(smtpPort) || smtpPort <= 0)) {
+    throw new Error("SMTP_PORT must be a positive integer when MAIL_PROVIDER=smtp");
+  }
   if (providerRaw === "resend" && (!resendApiKey || !mailFrom)) {
     throw new Error("RESEND_API_KEY and MAIL_FROM are required when MAIL_PROVIDER=resend");
   }
-  const mail: MailConfig = { provider: providerRaw, resendApiKey, from: mailFrom };
+  const mail: MailConfig = { provider: providerRaw, resendApiKey, from: mailFrom, smtpHost, smtpPort };
 
   const captchaProviderRaw = (env.CAPTCHA_PROVIDER ?? "none").trim().toLowerCase();
   if (
