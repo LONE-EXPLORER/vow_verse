@@ -16,7 +16,6 @@ import { SiteDocument } from "@vowverse/contracts";
 import {
   prisma,
   withPublicRsvpEdit,
-  withPublicSlug,
   withTenant,
 } from "@vowverse/db";
 import { ResendOtpMailer } from "../app";
@@ -141,9 +140,9 @@ async function checkPostgresRls(): Promise<CheckResult> {
     const editHash = hashRsvpEditToken(editToken);
     const wrongHash = hashRsvpEditToken(generateRsvpEditToken());
 
-    const createdRsvp = await withPublicSlug(slugA, async (tx) => {
+    const createdRsvp = await withPublicRsvpEdit(slugA, editHash, async (tx) => {
       const site = await tx.site.findUnique({ where: { slug: slugA } });
-      if (!site) throw new Error("Published site not visible via withPublicSlug");
+      if (!site) throw new Error("Published site not visible via withPublicRsvpEdit");
       return tx.rsvp.create({
         data: {
           tenantId: site.tenantId,

@@ -631,7 +631,7 @@ export class PrismaRsvpRepository implements RsvpRepository {
   ): Promise<RsvpRecord | null> {
     const email = input.email ? input.email.trim().toLowerCase() : null;
     try {
-      return await withPublicSlug(slug, async (tx) => {
+      return await withPublicRsvpEdit(slug, editTokenHash, async (tx) => {
         const site = await tx.site.findUnique({ where: { slug } });
         if (!site || !site.publishedId) return null;
         const row = await tx.rsvp.create({
