@@ -16,7 +16,7 @@
     "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate:deploy --workspace=packages/db && npm run db:rls --workspace=packages/db",
     "db:seed": "npm run db:seed --workspace=packages/db",
-    "verify:staging": "npm run verify:staging --workspace=apps/api"
+    "verify:staging": "npm run verify:staging --workspace=apps/api --"
   },
   "devDependencies": {
     "tsx": "^4.23.15",
