@@ -8,7 +8,6 @@ import {
   withAuthContext,
   withPreviewVersion,
   withPublicRsvpEdit,
-  withPublicSlug,
   withTenant,
 } from "@vowverse/db";
 import { buildApp } from "../app";
@@ -541,7 +540,7 @@ test("Postgres RLS isolation via withTenant (runs when DATABASE_URL is reachable
     // Public slug lookup sees published snapshot only & can insert RSVP with edit token hash
     const rsvpEditHash = hashRsvpEditToken(generateRsvpEditToken());
     const wrongRsvpEditHash = hashRsvpEditToken(generateRsvpEditToken());
-    const pub = await withPublicSlug(slugA, async (tx) => {
+    const pub = await withPublicRsvpEdit(slugA, rsvpEditHash, async (tx) => {
       const found = await tx.site.findUnique({
         where: { slug: slugA },
         include: { published: true },
@@ -566,7 +565,7 @@ test("Postgres RLS isolation via withTenant (runs when DATABASE_URL is reachable
 
     // Duplicate email on same site is blocked by Postgres unique index
     await assert.rejects(
-      withPublicSlug(slugA, (tx) =>
+      withPublicRsvpEdit(slugA, wrongRsvpEditHash, (tx) =>
         tx.rsvp.create({
           data: {
             tenantId: pub.tenantId,
