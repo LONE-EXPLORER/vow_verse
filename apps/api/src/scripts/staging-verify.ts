@@ -18,7 +18,7 @@ import {
   withPublicRsvpEdit,
   withTenant,
 } from "@vowverse/db";
-import { ResendOtpMailer } from "../app";
+import { ResendOtpMailer, SmtpOtpMailer } from "../app";
 import { generateRsvpEditToken, hashRsvpEditToken } from "../crypto";
 import { RedisRateLimitStore } from "../rate-limit";
 
@@ -256,6 +256,26 @@ async function checkResendDelivery(): Promise<CheckResult> {
   const from = process.env.MAIL_FROM?.trim();
   const recipient = process.env.STAGING_VERIFY_EMAIL?.trim();
 
+  if (provider === "smtp") {
+    const host = process.env.SMTP_HOST?.trim() || "localhost";
+    const port = Number(process.env.SMTP_PORT ?? 1025);
+    const to = process.env.STAGING_VERIFY_EMAIL?.trim() || "verify@vowverse.local";
+    const from = process.env.MAIL_FROM?.trim() || "noreply@vowverse.local";
+    try {
+      await new SmtpOtpMailer(host, port, from).sendOtp(to, "000000");
+      return {
+        name: "Local SMTP mail delivery",
+        status: "PASS",
+        detail: "Local SMTP sink (Mailpit) accepted verification email",
+      };
+    } catch (e) {
+      return {
+        name: "Local SMTP mail delivery",
+        status: "FAIL",
+        detail: e instanceof Error ? e.message : "smtp error",
+      };
+    }
+  }
   if (provider !== "resend") {
     return {
       name: "Resend live mail delivery",
